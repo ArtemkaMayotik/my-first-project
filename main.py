@@ -27,6 +27,11 @@ name_font = pygame.font.SysFont("Arial", 14, bold=True)
 card_font = pygame.font.SysFont("Arial", 18, bold=True)
 stat_font = pygame.font.SysFont("Arial", 16)
 
+vignette_surf = pygame.Surface((WIDTH, HEIGHT), pygame.SRCALPHA)
+for i in range(15):
+    alpha = int(200 - i * 15)
+    pygame.draw.rect(vignette_surf, (255, 0, 0, max(0, alpha)), (i*10, i*10, WIDTH - i*20, HEIGHT - i*20), 10)
+
 current_lang = "ru"
 current_biome = "dungeon"
 
@@ -168,7 +173,7 @@ turn_counter = 0
 intro_alpha = 0
 intro_timer = 0
 anim_timer = 0
-damage_flash = 0  # НОВАЯ ПЕРЕМЕННАЯ ДЛЯ ВСПЫШКИ
+damage_flash = 0
 
 base_atk = 0
 has_staff = False
@@ -235,6 +240,7 @@ def setup_level():
     global potion_x, potion_y, potion_alive, buff_x, buff_y, buff_alive, sword_x, sword_y, sword_alive, bow_x, bow_y, bow_alive, axe_x, axe_y, axe_alive
     global barrels, spike_traps, portal_alive, chest_x, chest_y, chest_alive, is_boss_level, boss_hits, ult_used, toxic_tiles, player_stun, torches, blood_splats
     global player_vis_x, player_vis_y, enemy_vis_x, enemy_vis_y, turn_counter, intro_alpha, intro_timer, current_biome, lava_tiles, arrows, player_facing, damage_flash
+    global inventory_potions
     
     level_map = generate_map()
     player_x, player_y = 10, 7
@@ -244,6 +250,9 @@ def setup_level():
     toxic_tiles, boss_hits, ult_used, player_stun, blood_splats, turn_counter, lava_tiles, arrows = [], 0, False, 0, [], 0, [], []
     player_facing = (0, 1)
     damage_flash = 0
+    
+    if current_level > 1:
+        inventory_potions += 1
     
     current_biome = "hell" if current_level >= 4 else "dungeon"
     
@@ -265,26 +274,33 @@ def setup_level():
             if level_map[ly][lx] == 0 and (lx, ly) != (player_x, player_y):
                 lava_tiles.append([lx, ly])
     
+    level_bonus = (current_level - 1) * 5
+    
     if current_level % 3 == 0:
         is_boss_level = True
         enemy_type = "boss"
-        enemy_hp, enemy_max_hp = 200, 200
-        enemy_atk, enemy_speed, enemy_color = 20, 1, (139, 0, 0)
+        enemy_hp = 200 + level_bonus * 2
+        enemy_max_hp = enemy_hp
+        enemy_atk, enemy_speed, enemy_color = 20 + current_level, 1, (139, 0, 0)
     else:
         is_boss_level = False
         enemy_type = random.choice(["slime", "rat", "skeleton", "bat"])
         if enemy_type == "slime":
-            enemy_hp, enemy_max_hp = 50, 50
-            enemy_atk, enemy_speed, enemy_color = 10, 1, (255, 50, 50)
+            enemy_hp = 50 + level_bonus
+            enemy_max_hp = enemy_hp
+            enemy_atk, enemy_speed, enemy_color = 10 + current_level, 1, (255, 50, 50)
         elif enemy_type == "rat":
-            enemy_hp, enemy_max_hp = 30, 30
-            enemy_atk, enemy_speed, enemy_color = 5, 2, (160, 82, 45)
+            enemy_hp = 30 + level_bonus
+            enemy_max_hp = enemy_hp
+            enemy_atk, enemy_speed, enemy_color = 5 + current_level, 2, (160, 82, 45)
         elif enemy_type == "skeleton":
-            enemy_hp, enemy_max_hp = 40, 40
-            enemy_atk, enemy_speed, enemy_color = 12, 1, (220, 220, 220)
+            enemy_hp = 40 + level_bonus
+            enemy_max_hp = enemy_hp
+            enemy_atk, enemy_speed, enemy_color = 12 + current_level, 1, (220, 220, 220)
         else:
-            enemy_hp, enemy_max_hp = 20, 20
-            enemy_atk, enemy_speed, enemy_color = 5, 2, (100, 0, 100)
+            enemy_hp = 20 + level_bonus
+            enemy_max_hp = enemy_hp
+            enemy_atk, enemy_speed, enemy_color = 5 + current_level, 2, (100, 0, 100)
 
     enemy_x, enemy_y = 5, 5
     enemy_vis_x, enemy_vis_y = enemy_x, enemy_y
@@ -311,6 +327,16 @@ def setup_level():
     axe_alive = True
     level_map[axe_y][axe_x] = 0
     
+    if is_boss_level:
+        chest_x, chest_y = player_x + 2, player_y
+    else:
+        chest_x, chest_y = random.randint(1, GRID_WIDTH-2), random.randint(1, GRID_HEIGHT-2)
+        
+    if level_map[chest_y][chest_x] == 0:
+        chest_alive = True
+    else:
+        chest_alive = False
+    
     barrels = []
     for _ in range(8):
         bx, by = random.randint(1, GRID_WIDTH-2), random.randint(1, GRID_HEIGHT-2)
@@ -323,12 +349,6 @@ def setup_level():
         if level_map[sy][sx] == 0 and (sx, sy) not in [(player_x, player_y), (enemy_x, enemy_y)] and [sx, sy] not in barrels and [sx, sy] not in lava_tiles:
             spike_traps.append([sx, sy])
 
-    chest_x, chest_y = random.randint(1, GRID_WIDTH-2), random.randint(1, GRID_HEIGHT-2)
-    if level_map[chest_y][chest_x] == 0 and (chest_x, chest_y) not in [(player_x, player_y), (enemy_x, enemy_y), (bow_x, bow_y), (axe_x, axe_y)] and [chest_x, chest_y] not in barrels and [chest_x, chest_y] not in spike_traps and [chest_x, chest_y] not in lava_tiles:
-        chest_alive = True
-    else:
-        chest_alive = False
-            
     portal_alive = False
 
 running = True
@@ -429,7 +449,7 @@ while running:
                     setup_level()
 
     elif game_state == "PLAYING":
-        player_atk = base_atk
+        player_atk = base_atk + (current_level - 1) * 3
         if has_sword: player_atk += 25
         if has_axe: player_atk += 40
         if has_bow: player_atk += 10
@@ -508,7 +528,7 @@ while running:
                     if level_map[new_y][new_x] == 0:
                         if [new_x, new_y] in barrels:
                             barrels.remove([new_x, new_y])
-                            if random.random() < 0.5: inventory_potions += 1
+                            if random.random() < 0.6: inventory_potions += 1
                             player_moved = True
                         elif enemy_alive and new_x == enemy_x and new_y == enemy_y:
                             if has_staff and staff_uses > 0:
@@ -541,13 +561,13 @@ while running:
                             
                             if [player_x, player_y] in toxic_tiles:
                                 player_hp -= int(player_max_hp * 0.3)
-                                damage_flash = 15  # ВСПЫШКА
+                                damage_flash = 15
                                 play_hit()
                                 blood_splats.append([player_x, player_y])
                                 if player_hp < 1: player_hp = 1
                             if [player_x, player_y] in lava_tiles:
                                 player_hp -= 20
-                                damage_flash = 15  # ВСПЫШКА
+                                damage_flash = 15
                                 play_hit()
                                 spawn_particles(player_x, player_y, (255, 100, 0), 15)
                                 if player_hp < 1: player_hp = 1
@@ -591,7 +611,7 @@ while running:
                     spikes_up = (turn_counter % 3 == 0)
                     if [player_x, player_y] in spike_traps and spikes_up:
                         player_hp -= 15
-                        damage_flash = 15  # ВСПЫШКА
+                        damage_flash = 15
                         play_hit()
                         spawn_particles(player_x, player_y, (200, 200, 200), 10)
                         blood_splats.append([player_x, player_y])
@@ -608,7 +628,7 @@ while running:
                                     if enemy_type == "skeleton":
                                         if dist_to_player <= 3 and dist_to_player > 1:
                                             player_hp -= enemy_atk
-                                            damage_flash = 15  # ВСПЫШКА
+                                            damage_flash = 15
                                             play_hit()
                                             spawn_particles(player_x, player_y, (200, 200, 200), 5)
                                             blood_splats.append([player_x, player_y])
@@ -622,7 +642,7 @@ while running:
                                                 enemy_y -= step_y
                                             else:
                                                 player_hp -= enemy_atk
-                                                damage_flash = 15  # ВСПЫШКА
+                                                damage_flash = 15
                                                 play_hit()
                                                 break
                                         else:
@@ -633,7 +653,7 @@ while running:
                                     elif enemy_type == "bat":
                                         if dist_to_player == 1:
                                             player_hp -= enemy_atk
-                                            damage_flash = 15  # ВСПЫШКА
+                                            damage_flash = 15
                                             play_hit()
                                             break
                                         else:
@@ -653,7 +673,7 @@ while running:
                                     else:
                                         if dist_to_player == 1: 
                                             player_hp -= enemy_atk
-                                            damage_flash = 15  # ВСПЫШКА
+                                            damage_flash = 15
                                             play_hit()
                                             spawn_particles(player_x, player_y, player_color, 5)
                                             if ult_used: spawn_particles(player_x, player_y, (50, 200, 50), 10)
@@ -919,6 +939,11 @@ while running:
                     intro_text_surface = big_font.render(texts[current_lang][txt_key], True, (255, 255, 255))
                     intro_text_surface.set_alpha(text_alpha)
                     screen.blit(intro_text_surface, (WIDTH//2 - intro_text_surface.get_width()//2, HEIGHT//2 - 20))
+
+        if player_hp < player_max_hp * 0.3:
+            pulse_alpha = int(150 + 100 * math.sin(anim_timer * 0.1))
+            vignette_surf.set_alpha(pulse_alpha)
+            screen.blit(vignette_surf, (0, 0))
 
         if damage_flash > 0:
             flash_surf = pygame.Surface((WIDTH, HEIGHT))
