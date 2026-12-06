@@ -461,12 +461,21 @@ while running:
                 elif event.key == pygame.K_SPACE and enemy_alive:
                     dist = abs(player_x - enemy_x) + abs(player_y - enemy_y)
                     
+                    # Автоматически поворачиваемся к врагу при выстреле
+                    if player_x < enemy_x: player_facing = (1, 0)
+                    elif player_x > enemy_x: player_facing = (-1, 0)
+                    elif player_y < enemy_y: player_facing = (0, 1)
+                    elif player_y > enemy_y: player_facing = (0, -1)
+
                     if has_bow and dist <= 4:
                         enemy_hp -= player_atk
                         enemy_attacked = True
                         play_hit()
-                        spawn_particles(player_x, player_y, (255, 255, 0), 5)
-                        arrows.append({"x": player_vis_x, "y": player_vis_y, "tx": enemy_x, "ty": enemy_y, "life": 10})
+                        arrows.append({
+                            "x": player_vis_x, "y": player_vis_y,
+                            "tx": enemy_x, "ty": enemy_y,
+                            "progress": 0.0, "speed": 0.15, "life": 15
+                        })
                         spawn_particles(enemy_x, enemy_y, (255, 100, 0), 10)
                         blood_splats.append([enemy_x, enemy_y])
                         if is_boss_level and enemy_hp > 0: boss_hits += 1
@@ -678,7 +687,9 @@ while running:
             
         for a in arrows[:]:
             a["life"] -= 1
-            if a["life"] <= 0: arrows.remove(a)
+            a["progress"] += a["speed"]
+            if a["progress"] >= 1.0 or a["life"] <= 0: 
+                arrows.remove(a)
 
         if current_biome == "hell":
             screen.fill((30, 10, 10))
@@ -776,12 +787,18 @@ while running:
             else: pygame.draw.rect(screen, (200, 100, 50), (axe_x * TILE_SIZE, axe_y * TILE_SIZE, TILE_SIZE, TILE_SIZE))
         if portal_alive: pygame.draw.rect(screen, (200, 0, 255), (portal_x * TILE_SIZE, portal_y * TILE_SIZE, TILE_SIZE, TILE_SIZE))
             
+        # Отрисовка летящих стрел
         for a in arrows:
             start_x = a["x"] * TILE_SIZE + TILE_SIZE // 2
             start_y = a["y"] * TILE_SIZE + TILE_SIZE // 2
             end_x = a["tx"] * TILE_SIZE + TILE_SIZE // 2
             end_y = a["ty"] * TILE_SIZE + TILE_SIZE // 2
-            pygame.draw.line(screen, (255, 255, 0), (start_x, start_y), (end_x, end_y), 3)
+            
+            curr_x = start_x + (end_x - start_x) * a["progress"]
+            curr_y = start_y + (end_y - start_y) * a["progress"]
+            
+            pygame.draw.circle(screen, (255, 255, 0), (int(curr_x), int(curr_y)), 5)
+            pygame.draw.line(screen, (255, 255, 0), (int(curr_x), int(curr_y)), (int(curr_x - (end_x - start_x)*0.1), int(curr_y - (end_y - start_y)*0.1)), 2)
 
         for d in dust_particles:
             pygame.draw.circle(screen, (150, 150, 150), (int(d["x"]), int(d["y"])), max(1, int(d["life"] / 5)))
@@ -812,12 +829,32 @@ while running:
 
         pygame.draw.ellipse(screen, (10, 10, 15), (player_vis_x * TILE_SIZE + 5, player_vis_y * TILE_SIZE + 25, 30, 10))
         
+        # Отрисовка игрока
         if current_player_img:
             screen.blit(current_player_img, (player_vis_x * TILE_SIZE - TILE_SIZE // 2, player_vis_y * TILE_SIZE - TILE_SIZE // 2 + player_bob))
         else:
             pygame.draw.rect(screen, player_color, (player_vis_x * TILE_SIZE, player_vis_y * TILE_SIZE + player_bob, TILE_SIZE, TILE_SIZE))
             draw_eyes(screen, player_vis_x, player_vis_y, enemy_vis_x, enemy_vis_y)
             
+        # Отрисовка оружия в руках
+        wx = player_vis_x * TILE_SIZE - TILE_SIZE // 2
+        wy = player_vis_y * TILE_SIZE - TILE_SIZE // 2 + player_bob
+        
+        if player_facing == (1, 0): wx += 20
+        elif player_facing == (-1, 0): wx -= 20
+        elif player_facing == (0, -1): wy -= 20
+        elif player_facing == (0, 1): wy += 20
+
+        if has_bow and has_bow_img:
+            screen.blit(bow_img, (wx, wy))
+        elif has_axe and has_axe_img:
+            screen.blit(axe_img, (wx, wy))
+        elif has_staff and has_weapon_img:
+            screen.blit(weapon_img, (wx, wy))
+        elif has_sword:
+            # Если меч без картинки, рисуем белый квадратик
+            pygame.draw.rect(screen, (220, 220, 220), (wx + 20, wy + 20, 20, 20))
+
         draw_hp_bar(screen, player_vis_x, player_vis_y, player_hp, player_max_hp)
         name_text = name_font.render(player_char, True, (255, 255, 255))
         screen.blit(name_text, (player_vis_x * TILE_SIZE + TILE_SIZE//2 - name_text.get_width()//2, player_vis_y * TILE_SIZE - 50))
