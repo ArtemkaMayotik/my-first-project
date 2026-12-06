@@ -168,6 +168,7 @@ turn_counter = 0
 intro_alpha = 0
 intro_timer = 0
 anim_timer = 0
+damage_flash = 0  # НОВАЯ ПЕРЕМЕННАЯ ДЛЯ ВСПЫШКИ
 
 base_atk = 0
 has_staff = False
@@ -233,7 +234,7 @@ def setup_level():
     global level_map, player_x, player_y, enemy_x, enemy_y, enemy_hp, enemy_max_hp, enemy_alive, enemy_stunned, enemy_atk, enemy_speed, enemy_color, enemy_type
     global potion_x, potion_y, potion_alive, buff_x, buff_y, buff_alive, sword_x, sword_y, sword_alive, bow_x, bow_y, bow_alive, axe_x, axe_y, axe_alive
     global barrels, spike_traps, portal_alive, chest_x, chest_y, chest_alive, is_boss_level, boss_hits, ult_used, toxic_tiles, player_stun, torches, blood_splats
-    global player_vis_x, player_vis_y, enemy_vis_x, enemy_vis_y, turn_counter, intro_alpha, intro_timer, current_biome, lava_tiles, arrows, player_facing
+    global player_vis_x, player_vis_y, enemy_vis_x, enemy_vis_y, turn_counter, intro_alpha, intro_timer, current_biome, lava_tiles, arrows, player_facing, damage_flash
     
     level_map = generate_map()
     player_x, player_y = 10, 7
@@ -242,6 +243,7 @@ def setup_level():
     
     toxic_tiles, boss_hits, ult_used, player_stun, blood_splats, turn_counter, lava_tiles, arrows = [], 0, False, 0, [], 0, [], []
     player_facing = (0, 1)
+    damage_flash = 0
     
     current_biome = "hell" if current_level >= 4 else "dungeon"
     
@@ -539,11 +541,13 @@ while running:
                             
                             if [player_x, player_y] in toxic_tiles:
                                 player_hp -= int(player_max_hp * 0.3)
+                                damage_flash = 15  # ВСПЫШКА
                                 play_hit()
                                 blood_splats.append([player_x, player_y])
                                 if player_hp < 1: player_hp = 1
                             if [player_x, player_y] in lava_tiles:
                                 player_hp -= 20
+                                damage_flash = 15  # ВСПЫШКА
                                 play_hit()
                                 spawn_particles(player_x, player_y, (255, 100, 0), 15)
                                 if player_hp < 1: player_hp = 1
@@ -587,6 +591,7 @@ while running:
                     spikes_up = (turn_counter % 3 == 0)
                     if [player_x, player_y] in spike_traps and spikes_up:
                         player_hp -= 15
+                        damage_flash = 15  # ВСПЫШКА
                         play_hit()
                         spawn_particles(player_x, player_y, (200, 200, 200), 10)
                         blood_splats.append([player_x, player_y])
@@ -603,6 +608,7 @@ while running:
                                     if enemy_type == "skeleton":
                                         if dist_to_player <= 3 and dist_to_player > 1:
                                             player_hp -= enemy_atk
+                                            damage_flash = 15  # ВСПЫШКА
                                             play_hit()
                                             spawn_particles(player_x, player_y, (200, 200, 200), 5)
                                             blood_splats.append([player_x, player_y])
@@ -616,6 +622,7 @@ while running:
                                                 enemy_y -= step_y
                                             else:
                                                 player_hp -= enemy_atk
+                                                damage_flash = 15  # ВСПЫШКА
                                                 play_hit()
                                                 break
                                         else:
@@ -626,6 +633,7 @@ while running:
                                     elif enemy_type == "bat":
                                         if dist_to_player == 1:
                                             player_hp -= enemy_atk
+                                            damage_flash = 15  # ВСПЫШКА
                                             play_hit()
                                             break
                                         else:
@@ -645,6 +653,7 @@ while running:
                                     else:
                                         if dist_to_player == 1: 
                                             player_hp -= enemy_atk
+                                            damage_flash = 15  # ВСПЫШКА
                                             play_hit()
                                             spawn_particles(player_x, player_y, player_color, 5)
                                             if ult_used: spawn_particles(player_x, player_y, (50, 200, 50), 10)
@@ -805,12 +814,11 @@ while running:
         is_enemy_moving = abs(enemy_vis_x - enemy_x) > 0.1 or abs(enemy_vis_y - enemy_y) > 0.1
         
         player_bob = math.sin(anim_timer * 0.3) * 4 if is_player_moving else 0
-        player_tilt = math.sin(anim_timer * 0.4) * 8 if is_player_moving else 0 # Наклон
+        player_tilt = math.sin(anim_timer * 0.4) * 8 if is_player_moving else 0
         
         enemy_bob = math.sin(anim_timer * 0.3) * 4 if is_enemy_moving else 0
-        enemy_tilt = math.sin(anim_timer * 0.4) * 8 if is_enemy_moving else 0 # Наклон врага
+        enemy_tilt = math.sin(anim_timer * 0.4) * 8 if is_enemy_moving else 0
 
-        # Отрисовка врага с наклоном
         if enemy_alive:
             if is_boss_level:
                 pygame.draw.ellipse(screen, (10, 10, 15), (enemy_vis_x * TILE_SIZE - 15, enemy_vis_y * TILE_SIZE + 25, 70, 20))
@@ -842,7 +850,6 @@ while running:
 
         pygame.draw.ellipse(screen, (10, 10, 15), (player_vis_x * TILE_SIZE + 5, player_vis_y * TILE_SIZE + 25, 30, 10))
         
-        # Отрисовка игрока с наклоном
         if current_player_img:
             rot_player = pygame.transform.rotate(current_player_img, player_tilt)
             rot_rect = rot_player.get_rect(center=(player_vis_x * TILE_SIZE + TILE_SIZE // 2, player_vis_y * TILE_SIZE + TILE_SIZE // 2 + player_bob))
@@ -851,7 +858,6 @@ while running:
             pygame.draw.rect(screen, player_color, (player_vis_x * TILE_SIZE, player_vis_y * TILE_SIZE + player_bob, TILE_SIZE, TILE_SIZE))
             draw_eyes(screen, player_vis_x, player_vis_y, enemy_vis_x, enemy_vis_y)
             
-        # Отрисовка оружия в руках
         wx = player_vis_x * TILE_SIZE - TILE_SIZE // 2
         wy = player_vis_y * TILE_SIZE - TILE_SIZE // 2 + player_bob
         
@@ -913,6 +919,13 @@ while running:
                     intro_text_surface = big_font.render(texts[current_lang][txt_key], True, (255, 255, 255))
                     intro_text_surface.set_alpha(text_alpha)
                     screen.blit(intro_text_surface, (WIDTH//2 - intro_text_surface.get_width()//2, HEIGHT//2 - 20))
+
+        if damage_flash > 0:
+            flash_surf = pygame.Surface((WIDTH, HEIGHT))
+            flash_surf.fill((255, 0, 0))
+            flash_surf.set_alpha(min(255, damage_flash * 15))
+            screen.blit(flash_surf, (0, 0))
+            damage_flash -= 1
 
     elif game_state == "PAUSED":
         pause_surface = pygame.Surface((WIDTH, HEIGHT))
