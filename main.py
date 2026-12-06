@@ -1,6 +1,7 @@
 import pygame
 import sys
 import random
+import math
 
 pygame.init()
 pygame.mixer.init()
@@ -104,6 +105,20 @@ except:
     has_rat_img = False
 
 try:
+    skeleton_img = pygame.image.load("скелет.png").convert_alpha()
+    skeleton_img = pygame.transform.scale(skeleton_img, (TILE_SIZE * 2, TILE_SIZE * 2))
+    has_skeleton_img = True
+except:
+    has_skeleton_img = False
+
+try:
+    bat_img = pygame.image.load("летучая мышь.png").convert_alpha()
+    bat_img = pygame.transform.scale(bat_img, (TILE_SIZE * 2, TILE_SIZE * 2))
+    has_bat_img = True
+except:
+    has_bat_img = False
+
+try:
     boss_img = pygame.image.load("bossSlime.png").convert_alpha()
     boss_img = pygame.transform.scale(boss_img, (TILE_SIZE * 3, TILE_SIZE * 3))
     has_boss_img = True
@@ -118,14 +133,14 @@ except:
     has_weapon_img = False
 
 try:
-    bow_img = pygame.image.load("bow.png").convert_alpha()
+    bow_img = pygame.image.load("лук.png").convert_alpha()
     bow_img = pygame.transform.scale(bow_img, (TILE_SIZE * 2, TILE_SIZE * 2))
     has_bow_img = True
 except:
     has_bow_img = False
 
 try:
-    axe_img = pygame.image.load("axe.png").convert_alpha()
+    axe_img = pygame.image.load("топор.png").convert_alpha()
     axe_img = pygame.transform.scale(axe_img, (TILE_SIZE * 2, TILE_SIZE * 2))
     has_axe_img = True
 except:
@@ -146,15 +161,19 @@ lava_tiles = []
 torches = []
 blood_splats = []
 particles = []
+dust_particles = []
+arrows = []
 spike_traps = []
 turn_counter = 0
 intro_alpha = 0
 intro_timer = 0
+anim_timer = 0
 
 base_atk = 0
 has_staff = False
 staff_uses = 0
 player_stun = 0
+player_facing = (0, 1)
 
 player_vis_x, player_vis_y = 0, 0
 enemy_vis_x, enemy_vis_y = 0, 0
@@ -214,14 +233,15 @@ def setup_level():
     global level_map, player_x, player_y, enemy_x, enemy_y, enemy_hp, enemy_max_hp, enemy_alive, enemy_stunned, enemy_atk, enemy_speed, enemy_color, enemy_type
     global potion_x, potion_y, potion_alive, buff_x, buff_y, buff_alive, sword_x, sword_y, sword_alive, bow_x, bow_y, bow_alive, axe_x, axe_y, axe_alive
     global barrels, spike_traps, portal_alive, chest_x, chest_y, chest_alive, is_boss_level, boss_hits, ult_used, toxic_tiles, player_stun, torches, blood_splats
-    global player_vis_x, player_vis_y, enemy_vis_x, enemy_vis_y, turn_counter, intro_alpha, intro_timer, current_biome, lava_tiles
+    global player_vis_x, player_vis_y, enemy_vis_x, enemy_vis_y, turn_counter, intro_alpha, intro_timer, current_biome, lava_tiles, arrows, player_facing
     
     level_map = generate_map()
     player_x, player_y = 10, 7
     player_vis_x, player_vis_y = player_x, player_y
     level_map[player_y][player_x] = 0
     
-    toxic_tiles, boss_hits, ult_used, player_stun, blood_splats, turn_counter, lava_tiles = [], 0, False, 0, [], 0, []
+    toxic_tiles, boss_hits, ult_used, player_stun, blood_splats, turn_counter, lava_tiles, arrows = [], 0, False, 0, [], 0, [], []
+    player_facing = (0, 1)
     
     current_biome = "hell" if current_level >= 4 else "dungeon"
     
@@ -240,7 +260,7 @@ def setup_level():
     if current_biome == "hell":
         for _ in range(15):
             lx, ly = random.randint(1, GRID_WIDTH-2), random.randint(1, GRID_HEIGHT-2)
-            if level_map[ly][lx] == 0 and (lx, ly) != (player_x, player_y) and (lx, ly) != (enemy_x, enemy_y):
+            if level_map[ly][lx] == 0 and (lx, ly) != (player_x, player_y):
                 lava_tiles.append([lx, ly])
     
     if current_level % 3 == 0:
@@ -250,13 +270,19 @@ def setup_level():
         enemy_atk, enemy_speed, enemy_color = 20, 1, (139, 0, 0)
     else:
         is_boss_level = False
-        enemy_type = random.choice(["slime", "rat"])
+        enemy_type = random.choice(["slime", "rat", "skeleton", "bat"])
         if enemy_type == "slime":
             enemy_hp, enemy_max_hp = 50, 50
             enemy_atk, enemy_speed, enemy_color = 10, 1, (255, 50, 50)
-        else:
+        elif enemy_type == "rat":
             enemy_hp, enemy_max_hp = 30, 30
             enemy_atk, enemy_speed, enemy_color = 5, 2, (160, 82, 45)
+        elif enemy_type == "skeleton":
+            enemy_hp, enemy_max_hp = 40, 40
+            enemy_atk, enemy_speed, enemy_color = 12, 1, (220, 220, 220)
+        else:
+            enemy_hp, enemy_max_hp = 20, 20
+            enemy_atk, enemy_speed, enemy_color = 5, 2, (100, 0, 100)
 
     enemy_x, enemy_y = 5, 5
     enemy_vis_x, enemy_vis_y = enemy_x, enemy_y
@@ -305,6 +331,8 @@ def setup_level():
 
 running = True
 while running:
+    anim_timer += 1
+    
     if game_state == "MAIN_MENU":
         screen.fill((15, 15, 20))
         title = title_font.render(texts[current_lang]["title"], True, (200, 0, 0))
@@ -404,21 +432,23 @@ while running:
         if has_axe: player_atk += 40
         if has_bow: player_atk += 10
 
+        player_moved = False
+        enemy_attacked = False
+
         for event in pygame.event.get():
             if event.type == pygame.QUIT: running = False
             if event.type == pygame.KEYDOWN:
                 new_x, new_y = player_x, player_y
-                player_moved, enemy_attacked = False, False
                 
                 if event.key in (pygame.K_w, pygame.K_s, pygame.K_a, pygame.K_d):
                     if player_stun > 0:
                         player_stun -= 1
                         player_moved = True
                     else:
-                        if event.key == pygame.K_w: new_y -= 1; player_moved = True
-                        elif event.key == pygame.K_s: new_y += 1; player_moved = True
-                        elif event.key == pygame.K_a: new_x -= 1; player_moved = True
-                        elif event.key == pygame.K_d: new_x += 1; player_moved = True
+                        if event.key == pygame.K_w: new_y -= 1; player_moved = True; player_facing = (0, -1)
+                        elif event.key == pygame.K_s: new_y += 1; player_moved = True; player_facing = (0, 1)
+                        elif event.key == pygame.K_a: new_x -= 1; player_moved = True; player_facing = (-1, 0)
+                        elif event.key == pygame.K_d: new_x += 1; player_moved = True; player_facing = (1, 0)
                         
                 elif event.key == pygame.K_ESCAPE: game_state = "PAUSED"
                 
@@ -435,7 +465,9 @@ while running:
                         enemy_hp -= player_atk
                         enemy_attacked = True
                         play_hit()
-                        spawn_particles(enemy_x, enemy_y, (255, 200, 0), 5)
+                        spawn_particles(player_x, player_y, (255, 255, 0), 5)
+                        arrows.append({"x": player_vis_x, "y": player_vis_y, "tx": enemy_x, "ty": enemy_y, "life": 10})
+                        spawn_particles(enemy_x, enemy_y, (255, 100, 0), 10)
                         blood_splats.append([enemy_x, enemy_y])
                         if is_boss_level and enemy_hp > 0: boss_hits += 1
                         if enemy_hp <= 0: 
@@ -487,6 +519,16 @@ while running:
                                 if player_char == texts[current_lang]["me_name"]: player_hp = min(player_max_hp, player_hp + 20)
                         else:
                             player_x, player_y = new_x, new_y
+                            for _ in range(5):
+                                dust_particles.append({
+                                    "x": player_vis_x * TILE_SIZE + TILE_SIZE // 2,
+                                    "y": player_vis_y * TILE_SIZE + TILE_SIZE - 5,
+                                    "vx": random.uniform(-1.5, 1.5),
+                                    "vy": random.uniform(-2, 0),
+                                    "life": random.randint(10, 20),
+                                    "max_life": 20
+                                })
+                            
                             if [player_x, player_y] in toxic_tiles:
                                 player_hp -= int(player_max_hp * 0.3)
                                 play_hit()
@@ -548,21 +590,66 @@ while running:
                             else:
                                 for _ in range(enemy_speed):
                                     dx, dy = player_x - enemy_x, player_y - enemy_y
-                                    if abs(dx) + abs(dy) == 1: 
-                                        player_hp -= enemy_atk
-                                        play_hit()
-                                        spawn_particles(player_x, player_y, player_color, 5)
-                                        if ult_used: spawn_particles(player_x, player_y, (50, 200, 50), 10)
-                                        blood_splats.append([player_x, player_y])
-                                        break
-                                    else: 
-                                        step_x, step_y = 0, 0
-                                        if dx > 0: step_x = 1
-                                        elif dx < 0: step_x = -1
-                                        elif dy > 0: step_y = 1
-                                        elif dy < 0: step_y = -1
-                                        if level_map[enemy_y + step_y][enemy_x + step_x] == 0:
-                                            enemy_x += step_x; enemy_y += step_y
+                                    dist_to_player = abs(dx) + abs(dy)
+                                    
+                                    if enemy_type == "skeleton":
+                                        if dist_to_player <= 3 and dist_to_player > 1:
+                                            player_hp -= enemy_atk
+                                            play_hit()
+                                            spawn_particles(player_x, player_y, (200, 200, 200), 5)
+                                            blood_splats.append([player_x, player_y])
+                                            break
+                                        elif dist_to_player == 1:
+                                            step_x = 1 if dx > 0 else -1
+                                            step_y = 1 if dy > 0 else -1
+                                            if level_map[enemy_y][enemy_x - step_x] == 0:
+                                                enemy_x -= step_x
+                                            elif level_map[enemy_y - step_y][enemy_x] == 0:
+                                                enemy_y -= step_y
+                                            else:
+                                                player_hp -= enemy_atk
+                                                play_hit()
+                                                break
+                                        else:
+                                            if dx > 0: enemy_x += 1
+                                            elif dx < 0: enemy_x -= 1
+                                            elif dy > 0: enemy_y += 1
+                                            elif dy < 0: enemy_y -= 1
+                                    elif enemy_type == "bat":
+                                        if dist_to_player == 1:
+                                            player_hp -= enemy_atk
+                                            play_hit()
+                                            break
+                                        else:
+                                            if random.random() < 0.7:
+                                                if dx > 0: step_x = 1
+                                                elif dx < 0: step_x = -1
+                                                else: step_x = 0
+                                                if dy > 0: step_y = 1
+                                                elif dy < 0: step_y = -1
+                                                else: step_y = 0
+                                            else:
+                                                step_x = random.choice([-1, 0, 1])
+                                                step_y = random.choice([-1, 0, 1])
+                                            
+                                            if level_map[enemy_y + step_y][enemy_x + step_x] == 0:
+                                                enemy_x += step_x; enemy_y += step_y
+                                    else:
+                                        if dist_to_player == 1: 
+                                            player_hp -= enemy_atk
+                                            play_hit()
+                                            spawn_particles(player_x, player_y, player_color, 5)
+                                            if ult_used: spawn_particles(player_x, player_y, (50, 200, 50), 10)
+                                            blood_splats.append([player_x, player_y])
+                                            break
+                                        else: 
+                                            step_x, step_y = 0, 0
+                                            if dx > 0: step_x = 1
+                                            elif dx < 0: step_x = -1
+                                            elif dy > 0: step_y = 1
+                                            elif dy < 0: step_y = -1
+                                            if level_map[enemy_y + step_y][enemy_x + step_x] == 0:
+                                                enemy_x += step_x; enemy_y += step_y
                                         
                 if player_hp <= 0:
                     spawn_particles(player_x, player_y, player_color, 40)
@@ -584,6 +671,14 @@ while running:
         for p in particles[:]:
             p["x"] += p["vx"]; p["y"] += p["vy"]; p["vy"] += 0.3; p["life"] -= 1
             if p["life"] <= 0: particles.remove(p)
+            
+        for d in dust_particles[:]:
+            d["x"] += d["vx"]; d["y"] += d["vy"]; d["life"] -= 1
+            if d["life"] <= 0: dust_particles.remove(d)
+            
+        for a in arrows[:]:
+            a["life"] -= 1
+            if a["life"] <= 0: arrows.remove(a)
 
         if current_biome == "hell":
             screen.fill((30, 10, 10))
@@ -620,13 +715,12 @@ while running:
                     if x < GRID_WIDTH - 1 and level_map[y][x+1] == 1: pygame.draw.rect(screen, shadow_col, (pixel_x + TILE_SIZE - 8, pixel_y, 8, TILE_SIZE))
                     if (x * 3 + y * 7) % 11 == 0: pygame.draw.line(screen, (20, 20, 25) if current_biome == "dungeon" else (20, 5, 5), (pixel_x + 10, pixel_y + 10), (pixel_x + 20, pixel_y + 30), 1)
                         
-        if current_level == 1 or current_level == 4:
-            if intro_alpha < 100:
-                sx, sy = 10, 7
-                pygame.draw.rect(screen, (50, 50, 50) if current_biome == "dungeon" else (80, 20, 20), (sx * TILE_SIZE, sy * TILE_SIZE, TILE_SIZE, TILE_SIZE))
-                pygame.draw.line(screen, (100, 100, 100), (sx*TILE_SIZE, sy*TILE_SIZE+10), (sx*TILE_SIZE+TILE_SIZE, sy*TILE_SIZE+10), 3)
-                pygame.draw.line(screen, (100, 100, 100), (sx*TILE_SIZE, sy*TILE_SIZE+20), (sx*TILE_SIZE+TILE_SIZE, sy*TILE_SIZE+20), 3)
-                pygame.draw.line(screen, (100, 100, 100), (sx*TILE_SIZE, sy*TILE_SIZE+30), (sx*TILE_SIZE+TILE_SIZE, sy*TILE_SIZE+30), 3)
+        if (current_level == 1 or current_level == 4) and intro_alpha < 100:
+            sx, sy = 10, 7
+            pygame.draw.rect(screen, (50, 50, 50) if current_biome == "dungeon" else (80, 20, 20), (sx * TILE_SIZE, sy * TILE_SIZE, TILE_SIZE, TILE_SIZE))
+            pygame.draw.line(screen, (100, 100, 100), (sx*TILE_SIZE, sy*TILE_SIZE+10), (sx*TILE_SIZE+TILE_SIZE, sy*TILE_SIZE+10), 3)
+            pygame.draw.line(screen, (100, 100, 100), (sx*TILE_SIZE, sy*TILE_SIZE+20), (sx*TILE_SIZE+TILE_SIZE, sy*TILE_SIZE+20), 3)
+            pygame.draw.line(screen, (100, 100, 100), (sx*TILE_SIZE, sy*TILE_SIZE+30), (sx*TILE_SIZE+TILE_SIZE, sy*TILE_SIZE+30), 3)
 
         for bx, by in blood_splats:
             pygame.draw.circle(screen, (120, 0, 0), (bx * TILE_SIZE + 15, by * TILE_SIZE + 25), 6)
@@ -682,18 +776,36 @@ while running:
             else: pygame.draw.rect(screen, (200, 100, 50), (axe_x * TILE_SIZE, axe_y * TILE_SIZE, TILE_SIZE, TILE_SIZE))
         if portal_alive: pygame.draw.rect(screen, (200, 0, 255), (portal_x * TILE_SIZE, portal_y * TILE_SIZE, TILE_SIZE, TILE_SIZE))
             
+        for a in arrows:
+            start_x = a["x"] * TILE_SIZE + TILE_SIZE // 2
+            start_y = a["y"] * TILE_SIZE + TILE_SIZE // 2
+            end_x = a["tx"] * TILE_SIZE + TILE_SIZE // 2
+            end_y = a["ty"] * TILE_SIZE + TILE_SIZE // 2
+            pygame.draw.line(screen, (255, 255, 0), (start_x, start_y), (end_x, end_y), 3)
+
+        for d in dust_particles:
+            pygame.draw.circle(screen, (150, 150, 150), (int(d["x"]), int(d["y"])), max(1, int(d["life"] / 5)))
+
+        is_player_moving = abs(player_vis_x - player_x) > 0.1 or abs(player_vis_y - player_y) > 0.1
+        is_enemy_moving = abs(enemy_vis_x - enemy_x) > 0.1 or abs(enemy_vis_y - enemy_y) > 0.1
+        
+        player_bob = math.sin(anim_timer * 0.3) * 4 if is_player_moving else 0
+        enemy_bob = math.sin(anim_timer * 0.3) * 4 if is_enemy_moving else 0
+
         if enemy_alive:
             if is_boss_level:
                 pygame.draw.ellipse(screen, (10, 10, 15), (enemy_vis_x * TILE_SIZE - 15, enemy_vis_y * TILE_SIZE + 25, 70, 20))
-                if has_boss_img: screen.blit(boss_img, (enemy_vis_x * TILE_SIZE - TILE_SIZE, enemy_vis_y * TILE_SIZE - TILE_SIZE))
-                else: pygame.draw.rect(screen, enemy_color, (enemy_vis_x * TILE_SIZE - 20, enemy_vis_y * TILE_SIZE - 20, TILE_SIZE + 40, TILE_SIZE + 40))
+                if has_boss_img: screen.blit(boss_img, (enemy_vis_x * TILE_SIZE - TILE_SIZE, enemy_vis_y * TILE_SIZE - TILE_SIZE + enemy_bob))
+                else: pygame.draw.rect(screen, enemy_color, (enemy_vis_x * TILE_SIZE - 20, enemy_vis_y * TILE_SIZE - 20 + enemy_bob, TILE_SIZE + 40, TILE_SIZE + 40))
                 draw_hp_bar(screen, enemy_vis_x, enemy_vis_y, enemy_hp, enemy_max_hp, width=TILE_SIZE * 3)
             else:
                 pygame.draw.ellipse(screen, (10, 10, 15), (enemy_vis_x * TILE_SIZE + 5, enemy_vis_y * TILE_SIZE + 25, 30, 10))
-                if enemy_type == "slime" and has_slime_img: screen.blit(slime_img, (enemy_vis_x * TILE_SIZE - TILE_SIZE // 2, enemy_vis_y * TILE_SIZE - TILE_SIZE // 2))
-                elif enemy_type == "rat" and has_rat_img: screen.blit(rat_img, (enemy_vis_x * TILE_SIZE - TILE_SIZE // 2, enemy_vis_y * TILE_SIZE - TILE_SIZE // 2))
+                if enemy_type == "slime" and has_slime_img: screen.blit(slime_img, (enemy_vis_x * TILE_SIZE - TILE_SIZE // 2, enemy_vis_y * TILE_SIZE - TILE_SIZE // 2 + enemy_bob))
+                elif enemy_type == "rat" and has_rat_img: screen.blit(rat_img, (enemy_vis_x * TILE_SIZE - TILE_SIZE // 2, enemy_vis_y * TILE_SIZE - TILE_SIZE // 2 + enemy_bob))
+                elif enemy_type == "skeleton" and has_skeleton_img: screen.blit(skeleton_img, (enemy_vis_x * TILE_SIZE - TILE_SIZE // 2, enemy_vis_y * TILE_SIZE - TILE_SIZE // 2 + enemy_bob))
+                elif enemy_type == "bat" and has_bat_img: screen.blit(bat_img, (enemy_vis_x * TILE_SIZE - TILE_SIZE // 2, enemy_vis_y * TILE_SIZE - TILE_SIZE // 2 + enemy_bob))
                 else:
-                    pygame.draw.rect(screen, enemy_color, (enemy_vis_x * TILE_SIZE, enemy_vis_y * TILE_SIZE, TILE_SIZE, TILE_SIZE))
+                    pygame.draw.rect(screen, enemy_color, (enemy_vis_x * TILE_SIZE, enemy_vis_y * TILE_SIZE + enemy_bob, TILE_SIZE, TILE_SIZE))
                     draw_eyes(screen, enemy_vis_x, enemy_vis_y, player_vis_x, player_vis_y)
                 draw_hp_bar(screen, enemy_vis_x, enemy_vis_y, enemy_hp, enemy_max_hp)
             if enemy_stunned > 0: pygame.draw.circle(screen, (255, 255, 0), (enemy_vis_x * TILE_SIZE + 20, enemy_vis_y * TILE_SIZE - 20), 5)
@@ -701,9 +813,9 @@ while running:
         pygame.draw.ellipse(screen, (10, 10, 15), (player_vis_x * TILE_SIZE + 5, player_vis_y * TILE_SIZE + 25, 30, 10))
         
         if current_player_img:
-            screen.blit(current_player_img, (player_vis_x * TILE_SIZE - TILE_SIZE // 2, player_vis_y * TILE_SIZE - TILE_SIZE // 2))
+            screen.blit(current_player_img, (player_vis_x * TILE_SIZE - TILE_SIZE // 2, player_vis_y * TILE_SIZE - TILE_SIZE // 2 + player_bob))
         else:
-            pygame.draw.rect(screen, player_color, (player_vis_x * TILE_SIZE, player_vis_y * TILE_SIZE, TILE_SIZE, TILE_SIZE))
+            pygame.draw.rect(screen, player_color, (player_vis_x * TILE_SIZE, player_vis_y * TILE_SIZE + player_bob, TILE_SIZE, TILE_SIZE))
             draw_eyes(screen, player_vis_x, player_vis_y, enemy_vis_x, enemy_vis_y)
             
         draw_hp_bar(screen, player_vis_x, player_vis_y, player_hp, player_max_hp)
