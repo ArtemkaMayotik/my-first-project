@@ -461,7 +461,6 @@ while running:
                 elif event.key == pygame.K_SPACE and enemy_alive:
                     dist = abs(player_x - enemy_x) + abs(player_y - enemy_y)
                     
-                    # Автоматически поворачиваемся к врагу при выстреле
                     if player_x < enemy_x: player_facing = (1, 0)
                     elif player_x > enemy_x: player_facing = (-1, 0)
                     elif player_y < enemy_y: player_facing = (0, 1)
@@ -787,7 +786,6 @@ while running:
             else: pygame.draw.rect(screen, (200, 100, 50), (axe_x * TILE_SIZE, axe_y * TILE_SIZE, TILE_SIZE, TILE_SIZE))
         if portal_alive: pygame.draw.rect(screen, (200, 0, 255), (portal_x * TILE_SIZE, portal_y * TILE_SIZE, TILE_SIZE, TILE_SIZE))
             
-        # Отрисовка летящих стрел
         for a in arrows:
             start_x = a["x"] * TILE_SIZE + TILE_SIZE // 2
             start_y = a["y"] * TILE_SIZE + TILE_SIZE // 2
@@ -807,20 +805,35 @@ while running:
         is_enemy_moving = abs(enemy_vis_x - enemy_x) > 0.1 or abs(enemy_vis_y - enemy_y) > 0.1
         
         player_bob = math.sin(anim_timer * 0.3) * 4 if is_player_moving else 0
+        player_tilt = math.sin(anim_timer * 0.4) * 8 if is_player_moving else 0 # Наклон
+        
         enemy_bob = math.sin(anim_timer * 0.3) * 4 if is_enemy_moving else 0
+        enemy_tilt = math.sin(anim_timer * 0.4) * 8 if is_enemy_moving else 0 # Наклон врага
 
+        # Отрисовка врага с наклоном
         if enemy_alive:
             if is_boss_level:
                 pygame.draw.ellipse(screen, (10, 10, 15), (enemy_vis_x * TILE_SIZE - 15, enemy_vis_y * TILE_SIZE + 25, 70, 20))
-                if has_boss_img: screen.blit(boss_img, (enemy_vis_x * TILE_SIZE - TILE_SIZE, enemy_vis_y * TILE_SIZE - TILE_SIZE + enemy_bob))
-                else: pygame.draw.rect(screen, enemy_color, (enemy_vis_x * TILE_SIZE - 20, enemy_vis_y * TILE_SIZE - 20 + enemy_bob, TILE_SIZE + 40, TILE_SIZE + 40))
+                if has_boss_img: 
+                    rot_boss = pygame.transform.rotate(boss_img, enemy_tilt)
+                    rot_rect = rot_boss.get_rect(center=(enemy_vis_x * TILE_SIZE + TILE_SIZE // 2, enemy_vis_y * TILE_SIZE + TILE_SIZE // 2 + enemy_bob))
+                    screen.blit(rot_boss, rot_rect.topleft)
+                else: 
+                    pygame.draw.rect(screen, enemy_color, (enemy_vis_x * TILE_SIZE - 20, enemy_vis_y * TILE_SIZE - 20 + enemy_bob, TILE_SIZE + 40, TILE_SIZE + 40))
                 draw_hp_bar(screen, enemy_vis_x, enemy_vis_y, enemy_hp, enemy_max_hp, width=TILE_SIZE * 3)
             else:
                 pygame.draw.ellipse(screen, (10, 10, 15), (enemy_vis_x * TILE_SIZE + 5, enemy_vis_y * TILE_SIZE + 25, 30, 10))
-                if enemy_type == "slime" and has_slime_img: screen.blit(slime_img, (enemy_vis_x * TILE_SIZE - TILE_SIZE // 2, enemy_vis_y * TILE_SIZE - TILE_SIZE // 2 + enemy_bob))
-                elif enemy_type == "rat" and has_rat_img: screen.blit(rat_img, (enemy_vis_x * TILE_SIZE - TILE_SIZE // 2, enemy_vis_y * TILE_SIZE - TILE_SIZE // 2 + enemy_bob))
-                elif enemy_type == "skeleton" and has_skeleton_img: screen.blit(skeleton_img, (enemy_vis_x * TILE_SIZE - TILE_SIZE // 2, enemy_vis_y * TILE_SIZE - TILE_SIZE // 2 + enemy_bob))
-                elif enemy_type == "bat" and has_bat_img: screen.blit(bat_img, (enemy_vis_x * TILE_SIZE - TILE_SIZE // 2, enemy_vis_y * TILE_SIZE - TILE_SIZE // 2 + enemy_bob))
+                
+                draw_img = None
+                if enemy_type == "slime" and has_slime_img: draw_img = slime_img
+                elif enemy_type == "rat" and has_rat_img: draw_img = rat_img
+                elif enemy_type == "skeleton" and has_skeleton_img: draw_img = skeleton_img
+                elif enemy_type == "bat" and has_bat_img: draw_img = bat_img
+                
+                if draw_img:
+                    rot_enemy = pygame.transform.rotate(draw_img, enemy_tilt)
+                    rot_rect = rot_enemy.get_rect(center=(enemy_vis_x * TILE_SIZE + TILE_SIZE // 2, enemy_vis_y * TILE_SIZE + TILE_SIZE // 2 + enemy_bob))
+                    screen.blit(rot_enemy, rot_rect.topleft)
                 else:
                     pygame.draw.rect(screen, enemy_color, (enemy_vis_x * TILE_SIZE, enemy_vis_y * TILE_SIZE + enemy_bob, TILE_SIZE, TILE_SIZE))
                     draw_eyes(screen, enemy_vis_x, enemy_vis_y, player_vis_x, player_vis_y)
@@ -829,9 +842,11 @@ while running:
 
         pygame.draw.ellipse(screen, (10, 10, 15), (player_vis_x * TILE_SIZE + 5, player_vis_y * TILE_SIZE + 25, 30, 10))
         
-        # Отрисовка игрока
+        # Отрисовка игрока с наклоном
         if current_player_img:
-            screen.blit(current_player_img, (player_vis_x * TILE_SIZE - TILE_SIZE // 2, player_vis_y * TILE_SIZE - TILE_SIZE // 2 + player_bob))
+            rot_player = pygame.transform.rotate(current_player_img, player_tilt)
+            rot_rect = rot_player.get_rect(center=(player_vis_x * TILE_SIZE + TILE_SIZE // 2, player_vis_y * TILE_SIZE + TILE_SIZE // 2 + player_bob))
+            screen.blit(rot_player, rot_rect.topleft)
         else:
             pygame.draw.rect(screen, player_color, (player_vis_x * TILE_SIZE, player_vis_y * TILE_SIZE + player_bob, TILE_SIZE, TILE_SIZE))
             draw_eyes(screen, player_vis_x, player_vis_y, enemy_vis_x, enemy_vis_y)
@@ -852,7 +867,6 @@ while running:
         elif has_staff and has_weapon_img:
             screen.blit(weapon_img, (wx, wy))
         elif has_sword:
-            # Если меч без картинки, рисуем белый квадратик
             pygame.draw.rect(screen, (220, 220, 220), (wx + 20, wy + 20, 20, 20))
 
         draw_hp_bar(screen, player_vis_x, player_vis_y, player_hp, player_max_hp)
