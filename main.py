@@ -2,12 +2,20 @@ import pygame
 import sys
 import random
 import math
+import os
+
+def resource_path(relative_path):
+    try:
+        base_path = sys._MEIPASS
+    except Exception:
+        base_path = os.path.abspath(".")
+    return os.path.join(base_path, relative_path)
 
 pygame.init()
 pygame.mixer.init()
 
 try:
-    hit_sound = pygame.mixer.Sound("hit.wav")
+    hit_sound = pygame.mixer.Sound(resource_path("hit.wav"))
 except:
     hit_sound = None
 
@@ -75,81 +83,88 @@ texts = {
 }
 
 try:
-    player_img = pygame.image.load("player.png").convert_alpha()
+    player_img = pygame.image.load(resource_path("player.png")).convert_alpha()
     player_img = pygame.transform.scale(player_img, (TILE_SIZE * 2, TILE_SIZE * 2))
     has_player_img = True
 except:
     has_player_img = False
 
 try:
-    harry_img = pygame.image.load("harry.png").convert_alpha()
+    harry_img = pygame.image.load(resource_path("harry.png")).convert_alpha()
     harry_img = pygame.transform.scale(harry_img, (TILE_SIZE * 2, TILE_SIZE * 2))
     has_harry_img = True
 except:
     has_harry_img = False
 
 try:
-    myself_img = pygame.image.load("me.png").convert_alpha()
+    myself_img = pygame.image.load(resource_path("me.png")).convert_alpha()
     myself_img = pygame.transform.scale(myself_img, (TILE_SIZE * 2, TILE_SIZE * 2))
     has_myself_img = True
 except:
     has_myself_img = False
 
 try:
-    slime_img = pygame.image.load("slime.png").convert_alpha()
+    slime_img = pygame.image.load(resource_path("slime.png")).convert_alpha()
     slime_img = pygame.transform.scale(slime_img, (TILE_SIZE * 2, TILE_SIZE * 2))
     has_slime_img = True
 except:
     has_slime_img = False
 
 try:
-    rat_img = pygame.image.load("rat.png").convert_alpha()
+    rat_img = pygame.image.load(resource_path("rat.png")).convert_alpha()
     rat_img = pygame.transform.scale(rat_img, (TILE_SIZE * 2, TILE_SIZE * 2))
     has_rat_img = True
 except:
     has_rat_img = False
 
 try:
-    skeleton_img = pygame.image.load("скелет.png").convert_alpha()
+    skeleton_img = pygame.image.load(resource_path("skeleton.png")).convert_alpha()
     skeleton_img = pygame.transform.scale(skeleton_img, (TILE_SIZE * 2, TILE_SIZE * 2))
     has_skeleton_img = True
 except:
     has_skeleton_img = False
 
 try:
-    bat_img = pygame.image.load("летучая мышь.png").convert_alpha()
+    bat_img = pygame.image.load(resource_path("bat.png")).convert_alpha()
     bat_img = pygame.transform.scale(bat_img, (TILE_SIZE * 2, TILE_SIZE * 2))
     has_bat_img = True
 except:
     has_bat_img = False
 
 try:
-    boss_img = pygame.image.load("bossSlime.png").convert_alpha()
+    boss_img = pygame.image.load(resource_path("bossSlime.png")).convert_alpha()
     boss_img = pygame.transform.scale(boss_img, (TILE_SIZE * 3, TILE_SIZE * 3))
     has_boss_img = True
 except:
     has_boss_img = False
 
 try:
-    weapon_img = pygame.image.load("weapon1.png").convert_alpha()
+    weapon_img = pygame.image.load(resource_path("weapon1.png")).convert_alpha()
     weapon_img = pygame.transform.scale(weapon_img, (TILE_SIZE * 2, TILE_SIZE * 2))
     has_weapon_img = True
 except:
     has_weapon_img = False
 
 try:
-    bow_img = pygame.image.load("лук.png").convert_alpha()
+    bow_img = pygame.image.load(resource_path("bow.png")).convert_alpha()
     bow_img = pygame.transform.scale(bow_img, (TILE_SIZE * 2, TILE_SIZE * 2))
     has_bow_img = True
 except:
     has_bow_img = False
 
 try:
-    axe_img = pygame.image.load("топор.png").convert_alpha()
+    axe_img = pygame.image.load(resource_path("axe.png")).convert_alpha()
     axe_img = pygame.transform.scale(axe_img, (TILE_SIZE * 2, TILE_SIZE * 2))
     has_axe_img = True
 except:
     has_axe_img = False
+
+try:
+    sword_img = pygame.image.load(resource_path("sword.png")).convert_alpha()
+    sword_img = pygame.transform.scale(sword_img, (TILE_SIZE * 2, TILE_SIZE * 2))
+    has_sword_img = True
+except:
+    has_sword_img = False
 
 game_state = "MAIN_MENU"
 player_char = ""
@@ -235,6 +250,14 @@ def generate_map():
         level_map.append(row)
     return level_map
 
+def get_free_tile(level_map, occupied):
+    while True:
+        tx = random.randint(1, GRID_WIDTH-2)
+        ty = random.randint(1, GRID_HEIGHT-2)
+        if level_map[ty][tx] == 0 and (tx, ty) not in occupied:
+            occupied.append((tx, ty))
+            return tx, ty
+
 def setup_level():
     global level_map, player_x, player_y, enemy_x, enemy_y, enemy_hp, enemy_max_hp, enemy_alive, enemy_stunned, enemy_atk, enemy_speed, enemy_color, enemy_type
     global potion_x, potion_y, potion_alive, buff_x, buff_y, buff_alive, sword_x, sword_y, sword_alive, bow_x, bow_y, bow_alive, axe_x, axe_y, axe_alive
@@ -243,9 +266,12 @@ def setup_level():
     global inventory_potions
     
     level_map = generate_map()
+    occupied_tiles = []
+    
     player_x, player_y = 10, 7
     player_vis_x, player_vis_y = player_x, player_y
     level_map[player_y][player_x] = 0
+    occupied_tiles.append((player_x, player_y))
     
     toxic_tiles, boss_hits, ult_used, player_stun, blood_splats, turn_counter, lava_tiles, arrows = [], 0, False, 0, [], 0, [], []
     player_facing = (0, 1)
@@ -270,10 +296,9 @@ def setup_level():
                     
     if current_biome == "hell":
         for _ in range(15):
-            lx, ly = random.randint(1, GRID_WIDTH-2), random.randint(1, GRID_HEIGHT-2)
-            if level_map[ly][lx] == 0 and (lx, ly) != (player_x, player_y):
-                lava_tiles.append([lx, ly])
-    
+            lx, ly = get_free_tile(level_map, occupied_tiles)
+            lava_tiles.append([lx, ly])
+            
     level_bonus = (current_level - 1) * 5
     
     if current_level % 3 == 0:
@@ -302,52 +327,45 @@ def setup_level():
             enemy_max_hp = enemy_hp
             enemy_atk, enemy_speed, enemy_color = 5 + current_level, 2, (100, 0, 100)
 
-    enemy_x, enemy_y = 5, 5
+    enemy_x, enemy_y = get_free_tile(level_map, occupied_tiles)
     enemy_vis_x, enemy_vis_y = enemy_x, enemy_y
-    level_map[enemy_y][enemy_x] = 0
     enemy_alive, enemy_stunned = True, 0
     
-    potion_x, potion_y = 15, 10
+    potion_x, potion_y = get_free_tile(level_map, occupied_tiles)
     potion_alive = True
-    level_map[potion_y][potion_x] = 0
     
-    buff_x, buff_y = 3, 12
+    buff_x, buff_y = get_free_tile(level_map, occupied_tiles)
     buff_alive = True
-    level_map[buff_y][buff_x] = 0
 
-    sword_x, sword_y = 16, 3
+    sword_x, sword_y = get_free_tile(level_map, occupied_tiles)
     sword_alive = True
-    level_map[sword_y][sword_x] = 0
 
-    bow_x, bow_y = 2, 4
+    bow_x, bow_y = get_free_tile(level_map, occupied_tiles)
     bow_alive = True
-    level_map[bow_y][bow_x] = 0
 
-    axe_x, axe_y = 17, 12
+    axe_x, axe_y = get_free_tile(level_map, occupied_tiles)
     axe_alive = True
-    level_map[axe_y][axe_x] = 0
     
     if is_boss_level:
         chest_x, chest_y = player_x + 2, player_y
+        if level_map[chest_y][chest_x] != 0:
+            chest_alive = False
+        else:
+            chest_alive = True
+            occupied_tiles.append((chest_x, chest_y))
     else:
-        chest_x, chest_y = random.randint(1, GRID_WIDTH-2), random.randint(1, GRID_HEIGHT-2)
-        
-    if level_map[chest_y][chest_x] == 0:
+        chest_x, chest_y = get_free_tile(level_map, occupied_tiles)
         chest_alive = True
-    else:
-        chest_alive = False
     
     barrels = []
     for _ in range(8):
-        bx, by = random.randint(1, GRID_WIDTH-2), random.randint(1, GRID_HEIGHT-2)
-        if level_map[by][bx] == 0 and (bx, by) not in [(player_x, player_y), (enemy_x, enemy_y), (bow_x, bow_y), (axe_x, axe_y)] and [bx, by] not in lava_tiles:
-            barrels.append([bx, by])
+        bx, by = get_free_tile(level_map, occupied_tiles)
+        barrels.append([bx, by])
             
     spike_traps = []
     for _ in range(10):
-        sx, sy = random.randint(1, GRID_WIDTH-2), random.randint(1, GRID_HEIGHT-2)
-        if level_map[sy][sx] == 0 and (sx, sy) not in [(player_x, player_y), (enemy_x, enemy_y)] and [sx, sy] not in barrels and [sx, sy] not in lava_tiles:
-            spike_traps.append([sx, sy])
+        sx, sy = get_free_tile(level_map, occupied_tiles)
+        spike_traps.append([sx, sy])
 
     portal_alive = False
 
@@ -586,18 +604,22 @@ while running:
                                 if sword_alive and player_x == sword_x and player_y == sword_y:
                                     has_sword, has_bow, has_axe = True, False, False
                                     sword_alive = False
+                                    spawn_particles(player_x, player_y, (220, 220, 220), 10)
                                 if bow_alive and player_x == bow_x and player_y == bow_y:
                                     has_bow, has_sword, has_axe = True, False, False
                                     bow_alive = False
+                                    spawn_particles(player_x, player_y, (0, 255, 0), 10)
                                 if axe_alive and player_x == axe_x and player_y == axe_y:
                                     has_axe, has_sword, has_bow = True, False, False
                                     axe_alive = False
+                                    spawn_particles(player_x, player_y, (200, 100, 50), 10)
                                 if chest_alive and player_x == chest_x and player_y == chest_y:
                                     if is_boss_level: 
                                         has_staff, staff_uses = True, 2
                                         has_sword, has_bow, has_axe = False, False, False
                                     else: player_max_hp += 20; player_hp += 20
                                     chest_alive = False
+                                    spawn_particles(player_x, player_y, (255, 215, 0), 15)
                             
                 if is_boss_level and boss_hits >= 2 and not ult_used and enemy_alive:
                     ult_used = True
@@ -634,22 +656,26 @@ while running:
                                             blood_splats.append([player_x, player_y])
                                             break
                                         elif dist_to_player == 1:
-                                            step_x = 1 if dx > 0 else -1
-                                            step_y = 1 if dy > 0 else -1
-                                            if level_map[enemy_y][enemy_x - step_x] == 0:
+                                            step_x = 1 if dx > 0 else (-1 if dx < 0 else 0)
+                                            step_y = 1 if dy > 0 else (-1 if dy < 0 else 0)
+                                            moved = False
+                                            if step_x != 0 and level_map[enemy_y][enemy_x - step_x] == 0:
                                                 enemy_x -= step_x
-                                            elif level_map[enemy_y - step_y][enemy_x] == 0:
+                                                moved = True
+                                            elif step_y != 0 and level_map[enemy_y - step_y][enemy_x] == 0:
                                                 enemy_y -= step_y
-                                            else:
+                                                moved = True
+                                            
+                                            if not moved:
                                                 player_hp -= enemy_atk
                                                 damage_flash = 15
                                                 play_hit()
                                                 break
                                         else:
-                                            if dx > 0: enemy_x += 1
-                                            elif dx < 0: enemy_x -= 1
-                                            elif dy > 0: enemy_y += 1
-                                            elif dy < 0: enemy_y -= 1
+                                            if dx > 0 and level_map[enemy_y][enemy_x + 1] == 0: enemy_x += 1
+                                            elif dx < 0 and level_map[enemy_y][enemy_x - 1] == 0: enemy_x -= 1
+                                            elif dy > 0 and level_map[enemy_y + 1][enemy_x] == 0: enemy_y += 1
+                                            elif dy < 0 and level_map[enemy_y - 1][enemy_x] == 0: enemy_y -= 1
                                     elif enemy_type == "bat":
                                         if dist_to_player == 1:
                                             player_hp -= enemy_atk
@@ -806,7 +832,11 @@ while running:
 
         if potion_alive: pygame.draw.rect(screen, (0, 150, 255), (potion_x * TILE_SIZE, potion_y * TILE_SIZE, TILE_SIZE, TILE_SIZE))
         if buff_alive: pygame.draw.rect(screen, (255, 255, 0), (buff_x * TILE_SIZE, buff_y * TILE_SIZE, TILE_SIZE, TILE_SIZE))
-        if sword_alive: pygame.draw.rect(screen, (220, 220, 220), (sword_x * TILE_SIZE, sword_y * TILE_SIZE, TILE_SIZE, TILE_SIZE))
+        
+        if sword_alive:
+            if has_sword_img: screen.blit(sword_img, (sword_x * TILE_SIZE - TILE_SIZE // 2, sword_y * TILE_SIZE - TILE_SIZE // 2))
+            else: pygame.draw.rect(screen, (220, 220, 220), (sword_x * TILE_SIZE, sword_y * TILE_SIZE, TILE_SIZE, TILE_SIZE))
+            
         if bow_alive:
             if has_bow_img: screen.blit(bow_img, (bow_x * TILE_SIZE - TILE_SIZE // 2, bow_y * TILE_SIZE - TILE_SIZE // 2))
             else: pygame.draw.rect(screen, (0, 255, 0), (bow_x * TILE_SIZE, bow_y * TILE_SIZE, TILE_SIZE, TILE_SIZE))
@@ -893,7 +923,10 @@ while running:
         elif has_staff and has_weapon_img:
             screen.blit(weapon_img, (wx, wy))
         elif has_sword:
-            pygame.draw.rect(screen, (220, 220, 220), (wx + 20, wy + 20, 20, 20))
+            if has_sword_img:
+                screen.blit(sword_img, (wx, wy))
+            else:
+                pygame.draw.rect(screen, (220, 220, 220), (wx + 20, wy + 20, 20, 20))
 
         draw_hp_bar(screen, player_vis_x, player_vis_y, player_hp, player_max_hp)
         name_text = name_font.render(player_char, True, (255, 255, 255))
